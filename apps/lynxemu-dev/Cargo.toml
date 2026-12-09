@@ -1,0 +1,17 @@
+[package]
+name = "lynxemu-dev"
+description = "Runs lynxemu's core without a window, for developers: verify, core, reload, run, shot."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+forge-app.workspace = true
+lynxemu-core = { path = "../../crates/lynxemu-core" }

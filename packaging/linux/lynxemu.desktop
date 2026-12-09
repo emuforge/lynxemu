@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=lynxemu
+Comment=Atari Lynx emulator
+Exec=lynxemu %f
+Icon=lynxemu
+Terminal=false
+Categories=Game;Emulator;
