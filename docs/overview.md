@@ -11,7 +11,14 @@ documentation and tests (not a port of another emulator). [How it was made](how-
 
 ## What we added
 
-- CMOS `Variant::Cmos65sc02` in `forge-6502` (shared with other emuforge cores).
-- Built-in HLE stage-0 cartridge boot loader so commercial cartridges run with no external BIOS file.
-- Automatic portrait/landscape screen and D-pad rotation from cartridge headers, with manual override.
-- Standalone app, libretro core, WebAssembly core, compatibility lab, and headless developer CLI.
+- **Built-in HLE boot loader:** commercial cartridges decrypt and start with no external
+  `lynxboot.img` file ([Built-in HLE boot loader](hw/boot.md)).
+- **Shared CMOS 65SC02 core:** `Variant::Cmos65sc02` in `forge-6502`, shared with other emuforge
+  cores ([CPU and memory map](hw/cpu-and-memory.md)).
+- **Automatic handheld orientation:** portrait and landscape screen and D-pad rotation from
+  cartridge metadata, with live manual override in the menu ([Cartridges and EEPROM](hw/cartridges.md#screen-orientation-and-title-identification)).
+- **Event-driven speed with bit-exact output:** lazy Mikey catch-up, wait-loop skipping, and
+  specialized Suzy sprite loops cut headless frame time by 2.6×–4.5× with identical RAM, video,
+  and audio ([Performance](performance.md)).
+- **Standard emuforge modes:** standalone app, libretro core, WebAssembly core, compatibility lab,
+  and headless developer CLI.

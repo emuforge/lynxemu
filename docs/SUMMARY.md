@@ -5,6 +5,7 @@
 - [Status](status.md)
 - [Features](features.md)
 - [How it was made](how-it-was-made.md)
+- [Performance](performance.md)
 - [Development](development.md)
 
 # Design
@@ -14,6 +15,8 @@
 # Hardware and formats
 
 - [The hardware](hw/README.md)
-  - [Mikey (CPU, timers, audio, LCD)](hw/mikey.md)
-  - [Suzy (math and sprite engine)](hw/suzy.md)
-  - [Cartridges, EEPROM and HLE boot](hw/cartridges.md)
+  - [CPU and memory map](hw/cpu-and-memory.md)
+  - [Mikey (timers, audio, LCD, UART)](hw/mikey.md)
+  - [Suzy (math, sprites, input)](hw/suzy.md)
+  - [Cartridges and EEPROM](hw/cartridges.md)
+  - [Built-in HLE boot loader](hw/boot.md)
