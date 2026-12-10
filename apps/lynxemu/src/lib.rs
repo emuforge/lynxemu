@@ -2,9 +2,6 @@
 //! and joins its core to it.
 #![deny(unsafe_code)]
 
-use std::path::Path;
-
-use forge_app::files;
 use forge_app::screen::Screen;
 use forge_app::standalone::{
     Button, Console, Core, Emulator, Input, Opens, PLAYERS, Setting, Start, Values,
@@ -15,9 +12,6 @@ use lynxemu_core::{Input as Held, Lynx, Rotation, SCREEN_HEIGHT, SCREEN_WIDTH};
 const fn button(name: &'static str, pad: &'static str) -> Button {
     Button { name, pad }
 }
-
-/// File extensions recognised inside archives and on disk.
-const EXTENSIONS: &[&str] = &["lnx", "lyx", "o"];
 
 /// Standard Atari Lynx controls: D-pad, A (outer), B (inner), Option 1, Option 2, Pause.
 static BUTTONS: [Button; 9] = [
@@ -43,6 +37,7 @@ static SETTINGS: [Setting; 1] = [Setting {
     at_reset: false,
     on_controls: false,
     excludes: "",
+    per_game: false,
 }];
 
 /// What forge-app runs.
@@ -50,7 +45,7 @@ pub static EMULATOR: Emulator = Emulator {
     name: "lynxemu",
     version: env!("CARGO_PKG_VERSION"),
     commit: option_env!("EMUFORGE_BUILD_COMMIT"),
-    files: &["lnx", "lyx", "o", "zip"],
+    files: &["lnx", "lyx", "o"],
     buttons: &BUTTONS,
     own_screen: true,
     settings: &SETTINGS,
@@ -69,11 +64,6 @@ struct Game {
 }
 
 impl Game {
-    fn open(path: &Path, start: &Start) -> Result<Box<dyn Console>, String> {
-        let game = files::read_game(path, EXTENSIONS)?;
-        Ok(Box::new(Self::load(&game, start)?))
-    }
-
     fn load(game: &[u8], start: &Start) -> Result<Self, String> {
         let mut console = Lynx::load(game).map_err(|e| e.to_string())?;
         if let Some(saved) = start.battery(game)? {
@@ -185,7 +175,7 @@ impl Console for Game {
 }
 
 /// The core as a front end takes it.
-pub static CORE: Core = Core { emulator: &EMULATOR, opens: Opens::Paths(Game::open) };
+pub static CORE: Core = Core { emulator: &EMULATOR, opens: Opens::Files };
 
 /// Desktop metadata (icon and desktop entry).
 pub const DESKTOP: forge_app::desktop::App = forge_app::desktop::App {
@@ -198,7 +188,7 @@ pub const DESKTOP: forge_app::desktop::App = forge_app::desktop::App {
 #[cfg(not(target_os = "android"))]
 pub fn main() -> std::process::ExitCode {
     forge_app::desktop::set(DESKTOP);
-    forge_app::standalone::main_with_paths(&EMULATOR, Game::open)
+    forge_app::standalone::main(&EMULATOR)
 }
 
 /// Android entry point.
@@ -206,5 +196,5 @@ pub fn main() -> std::process::ExitCode {
 #[allow(unsafe_code, reason = "the activity finds the app by this name")]
 #[unsafe(no_mangle)]
 fn android_main(app: forge_app::standalone::AndroidApp) {
-    forge_app::standalone::android_main_with_paths(&EMULATOR, Game::open, app);
+    forge_app::standalone::android_main(&EMULATOR, app);
 }
