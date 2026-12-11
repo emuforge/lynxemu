@@ -13,9 +13,12 @@ publish.workspace = true
 workspace = true
 
 [features]
-default = ["activity"]
+default = ["activity", "lcd", "refresh"]
 activity = []
+lcd = ["dep:forge-extra-lcd"]
+refresh = []
 
 [dependencies]
 forge-app.workspace = true
+forge-extra-lcd = { workspace = true, optional = true }
 lynxemu-core = { path = "../../crates/lynxemu-core" }

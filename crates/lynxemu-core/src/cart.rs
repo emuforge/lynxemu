@@ -19,6 +19,8 @@ pub enum Rotation {
     Left,
     /// Rotated 90° clockwise (vertical portrait, right-hand top).
     Right,
+    /// Rotated 180° (upside-down horizontal landscape, 160x102).
+    Flipped,
 }
 
 /// Cartridge format that was loaded.

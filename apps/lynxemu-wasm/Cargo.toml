@@ -17,5 +17,5 @@ name = "lynxemu_wasm"
 crate-type = ["cdylib"]
 
 [dependencies]
-lynxemu = { path = "../lynxemu", default-features = false }
+lynxemu = { path = "../lynxemu", default-features = false, features = ["lcd", "refresh"] }
 forge-wasm.workspace = true

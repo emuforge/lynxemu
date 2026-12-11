@@ -64,6 +64,13 @@ impl Input {
                     | (if j & joy::LEFT != 0 { joy::DOWN } else { 0 })
                     | (if j & joy::RIGHT != 0 { joy::UP } else { 0 })
             }
+            // Screen rotated 180°: Up <-> Down and Left <-> Right.
+            Rotation::Flipped => {
+                (if j & joy::UP != 0 { joy::DOWN } else { 0 })
+                    | (if j & joy::DOWN != 0 { joy::UP } else { 0 })
+                    | (if j & joy::LEFT != 0 { joy::RIGHT } else { 0 })
+                    | (if j & joy::RIGHT != 0 { joy::LEFT } else { 0 })
+            }
         };
         Self { joystick: dpad | other, switches: self.switches }
     }

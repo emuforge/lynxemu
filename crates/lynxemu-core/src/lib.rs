@@ -164,6 +164,16 @@ impl Lynx {
                 }
                 (SCREEN_HEIGHT, SCREEN_WIDTH)
             }
+            Rotation::Flipped => {
+                // 180° flip: (x, y) -> (W - 1 - x, H - 1 - y), output is W x H (160 x 102).
+                let total = SCREEN_WIDTH * SCREEN_HEIGHT;
+                for i in 0..total {
+                    let s = i * 4;
+                    let d = (total - 1 - i) * 4;
+                    dst[d..d + 4].copy_from_slice(&src[s..s + 4]);
+                }
+                (SCREEN_WIDTH, SCREEN_HEIGHT)
+            }
         }
     }
 
@@ -779,6 +789,10 @@ mod tests {
         assert_eq!(
             up.rotated(Rotation::Right),
             Input { joystick: joy::LEFT | joy::A, switches: 1 }
+        );
+        assert_eq!(
+            up.rotated(Rotation::Flipped),
+            Input { joystick: joy::DOWN | joy::A, switches: 1 }
         );
 
         let left = Input { joystick: joy::LEFT, switches: 0 };
