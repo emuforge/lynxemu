@@ -1,0 +1,99 @@
+version = 1
+emulator = "lynxemu"
+viewbox = [400, 260]
+
+[[control]]
+id = "up"
+label = "Up"
+group = "dpad"
+shape = "dpad_arm"
+x = 0.185
+y = 0.415
+r = 0.030
+analog = false
+
+[[control]]
+id = "down"
+label = "Down"
+group = "dpad"
+shape = "dpad_arm"
+x = 0.185
+y = 0.585
+r = 0.030
+analog = false
+
+[[control]]
+id = "left"
+label = "Left"
+group = "dpad"
+shape = "dpad_arm"
+x = 0.130
+y = 0.500
+r = 0.030
+analog = false
+
+[[control]]
+id = "right"
+label = "Right"
+group = "dpad"
+shape = "dpad_arm"
+x = 0.240
+y = 0.500
+r = 0.030
+analog = false
+
+[[control]]
+id = "option 1"
+label = "Option 1"
+group = "center"
+shape = "rect"
+x = 0.695
+y = 0.354
+r = 0.028
+w = 0.060
+h = 0.054
+analog = false
+
+[[control]]
+id = "pause"
+label = "Pause"
+group = "center"
+shape = "rect"
+x = 0.695
+y = 0.500
+r = 0.028
+w = 0.060
+h = 0.054
+analog = false
+
+[[control]]
+id = "option 2"
+label = "Option 2"
+group = "center"
+shape = "rect"
+x = 0.695
+y = 0.646
+r = 0.028
+w = 0.060
+h = 0.054
+analog = false
+
+[[control]]
+id = "b"
+label = "B"
+group = "face"
+shape = "circle"
+x = 0.795
+y = 0.554
+r = 0.035
+analog = false
+
+[[control]]
+id = "a"
+label = "A"
+group = "face"
+shape = "circle"
+x = 0.870
+y = 0.438
+r = 0.035
+analog = false

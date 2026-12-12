@@ -19,3 +19,4 @@ crate-type = ["cdylib"]
 [dependencies]
 lynxemu = { path = "../lynxemu", default-features = false, features = ["lcd", "refresh"] }
 forge-libretro.workspace = true
+forge-c.workspace = true

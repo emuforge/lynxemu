@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260" aria-label="Atari Lynx Handheld">
+  <defs>
+    <linearGradient id="lynxShell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2D333F"/>
+      <stop offset="100%" stop-color="#171B22"/>
+    </linearGradient>
+    <linearGradient id="lynxLcd" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#293B4D"/>
+      <stop offset="100%" stop-color="#14202B"/>
+    </linearGradient>
+  </defs>
+  <!-- Wide sculpted Atari Lynx II shell with side grip bolsters -->
+  <path d="M58 50 H342 C366 50 380 78 380 130 C380 182 366 210 342 210 H58 C34 210 20 182 20 130 C20 78 34 50 58 50 Z" fill="url(#lynxShell)" stroke="#94A3B8" stroke-width="2.2"/>
+  <!-- Rubberized side grip contour seams -->
+  <path d="M52 54 C36 74 32 104 32 130 C32 156 36 186 52 206" fill="none" stroke="#475569" stroke-width="1.6"/>
+  <path d="M348 54 C364 74 368 104 368 130 C368 156 364 186 348 206" fill="none" stroke="#475569" stroke-width="1.6"/>
+  <!-- Recessed center display panel -->
+  <rect x="122" y="70" width="132" height="120" rx="10" fill="#10141B" stroke="#64748B" stroke-width="1.6"/>
+  <!-- Power LED indicator -->
+  <circle cx="133" cy="82" r="2.8" fill="#22C55E" stroke="#86EFAC" stroke-width="0.9"/>
+  <!-- 160x102 LCD screen -->
+  <rect x="134" y="92" width="108" height="70" rx="2.5" fill="url(#lynxLcd)" stroke="#64748B" stroke-width="1.4"/>
+  <!-- Left circular-dish D-pad -->
+  <circle cx="74" cy="130" r="28" fill="#11151C" stroke="#64748B" stroke-width="1.6"/>
+  <path d="M67 104 H81 V123 H100 V137 H81 V156 H67 V137 H48 V123 H67 Z" fill="#334155" stroke="#CBD5E1" stroke-width="1.5"/>
+  <circle cx="74" cy="130" r="5" fill="#1E293B" stroke="#94A3B8" stroke-width="1.2"/>
+  <!-- Vertical Option 1, Pause, and Option 2 buttons beside the screen -->
+  <rect x="266" y="85" width="24" height="14" rx="4" fill="#475569" stroke="#CBD5E1" stroke-width="1.4"/>
+  <rect x="266" y="123" width="24" height="14" rx="4" fill="#64748B" stroke="#E2E8F0" stroke-width="1.4"/>
+  <rect x="266" y="161" width="24" height="14" rx="4" fill="#475569" stroke="#CBD5E1" stroke-width="1.4"/>
+  <!-- Right face buttons B (inner) and A (outer) -->
+  <circle cx="318" cy="144" r="13.5" fill="#334155" stroke="#CBD5E1" stroke-width="1.7"/>
+  <circle cx="348" cy="114" r="13.5" fill="#334155" stroke="#CBD5E1" stroke-width="1.7"/>
+  <!-- Speaker grille slots -->
+  <line x1="56" y1="184" x2="92" y2="184" stroke="#64748B" stroke-width="1.8" stroke-linecap="round"/>
+  <line x1="60" y1="190" x2="88" y2="190" stroke="#64748B" stroke-width="1.8" stroke-linecap="round"/>
+  <line x1="64" y1="196" x2="84" y2="196" stroke="#64748B" stroke-width="1.8" stroke-linecap="round"/>
+</svg>
