@@ -19,7 +19,7 @@ counter rather than mapped directly into the 65SC02 address space.
 | `$3B` | 1 | `AUDIN` banking flag (nonzero enables 512-block `BANK0` via `IODAT` bit 4) |
 | `$3C` | 1 | EEPROM type (`bits 2..0`: `1..5` = `93C46..93C86`; `bit 6`: 8-bit mode) |
 | `$3D–$3F` | 3 | Reserved |
-| `$40+` | — | Raw cartridge ROM payload (`BANK0`, followed by `BANK1` if present) |
+| `$40+` | Rest | Raw cartridge ROM payload (`BANK0`, followed by `BANK1` if present) |
 
 ### `.lyx` (raw headerless dump)
 

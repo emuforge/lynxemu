@@ -93,8 +93,8 @@ caught during verification before landing:
 - **What it can show:** Each module behaves according to the cited public documents and unit tests,
   runs deterministically across repeated runs and savestate reloads, and matches the initial
   cycle-by-cycle implementation bit-for-bit after optimization.
-- **What it cannot show:** Behavior not covered by public specs—such as exact Suzy bus-steal
-  cycles, `ALGO3` edge cases, or analog LCD/audio characteristics—has not been measured on real
+- **What it cannot show:** Behavior not covered by public specs (such as exact Suzy bus-steal
+  cycles, `ALGO3` edge cases, or analog LCD/audio characteristics) has not been measured on real
   Atari Lynx silicon yet. No game has been played to its ending yet.
 - **What games do:** Published results and screenshots live in the
   [compatibility database](https://emuforge.org/emulators/lynxemu/compatibility/), not in these

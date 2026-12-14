@@ -93,7 +93,7 @@ Writing bit 0 of `SPRGO` (`$FC91`) with `SUZYBUSEN` (`$FC90`) bit 0 set walks th
 | Register | Bit 7 | Bit 6 | Bit 5 | Bit 4 | Bit 3 | Bit 2 | Bit 1 | Bit 0 |
 |---|---|---|---|---|---|---|---|---|
 | `JOYSTICK` (`$FCB0`) | `Up` | `Down` | `Left` | `Right` | `Option 1` | `Option 2` | `B` | `A` |
-| `SWITCHES` (`$FCB1`) | — | — | — | — | — | — | — | `Pause` |
+| `SWITCHES` (`$FCB1`) | - | - | - | - | - | - | - | `Pause` |
 
 When a game sets **`SPRSYS` (`$FC92`) bit 3 (`LEFTHAND`)** (used for left-handed 180° flip mode
 and several portrait titles), Suzy hardware swaps **`Up`↔`Down` (bits 7↔6)** and

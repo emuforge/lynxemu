@@ -35,7 +35,7 @@ the **interrupt latch**, the **general I/O port**, and the **ComLynx UART**.
 
 Each of Timers 0–7 (`$FD00–$FD1F`) has an 8-bit `count` and `backup`. `CTLA` (`+1`) controls:
 
-- Bits `2..0`: clock source — `0..=6` select prescalers `1, 2, 4, 8, 16, 32, 64 µs`
+- Bits `2..0`: clock source: `0..=6` select prescalers `1, 2, 4, 8, 16, 32, 64 µs`
   (`16, 32, 64, 128, 256, 512, 1024` ticks of the 16 MHz master clock); `7` selects **linked** mode
   (clocked by the previous timer's borrow-out).
 - Bit `3`: `ENABLE_COUNT`; Bit `4`: `ENABLE_RELOAD`; Bit `6` (write-only): `RESET_DONE`;

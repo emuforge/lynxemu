@@ -29,14 +29,14 @@ Above `$FBFF`, the 4 low bits of **`MAPCTL` (`$FFF9`)** independently disable ha
 
 | Address range | `MAPCTL` bit | Bit = `0` (mapped) | Bit = `1` (unmapped) |
 |---|---|---|---|
-| `$0000–$00FF` | — | Zero page RAM | Zero page RAM |
-| `$0100–$01FF` | — | Hardware stack RAM | Hardware stack RAM |
-| `$0200–$FBFF` | — | General RAM (stage-0 boot loads at `$0200`) | General RAM |
+| `$0000–$00FF` | None | Zero page RAM | Zero page RAM |
+| `$0100–$01FF` | None | Hardware stack RAM | Hardware stack RAM |
+| `$0200–$FBFF` | None | General RAM (stage-0 boot loads at `$0200`) | General RAM |
 | `$FC00–$FCFF` | Bit 0 (`$01`) | Suzy registers ([Suzy](suzy.md)) | RAM |
 | `$FD00–$FDFF` | Bit 1 (`$02`) | Mikey registers ([Mikey](mikey.md)) | RAM |
 | `$FE00–$FFF7` | Bit 2 (`$04`) | Boot ROM / HLE traps ([Built-in HLE boot loader](boot.md)) | RAM |
-| `$FFF8` | — | RAM | RAM |
-| `$FFF9` | — | Always `MAPCTL` register (read/write) | Always `MAPCTL` register |
+| `$FFF8` | None | RAM | RAM |
+| `$FFF9` | None | Always `MAPCTL` register (read/write) | Always `MAPCTL` register |
 | `$FFFA–$FFFF` | Bit 3 (`$08`) | Boot ROM vectors (`NMI`, `RESET`, `IRQ` → `$FE00`) | RAM vectors (`$FFFA–$FFFF`) |
 
 `MAPCTL` resets to `$00` (all four overlays enabled). Commercial games normally write `$0C` (bits

@@ -1,24 +1,34 @@
-# Atari Lynx games
+# Atari Lynx games, with built-in boot loader
 
-lynxemu runs Atari Lynx cartridges and homebrew straight from `.lnx`, `.lyx`, `.o`, or `.zip` files
-with no external boot ROM required. [Status](status.md) says what works today.
+lynxemu plays Atari Lynx cartridges and homebrew straight from `.lnx`, `.lyx`, `.o`, or `.zip`
+files. **There is no proprietary `lynxboot.img` boot ROM to supply:** lynxemu includes its own
+built-in HLE stage-0 cartridge boot loader, so **your own game is the only file it needs**.
+
+Builds are published for Linux (x86-64 and arm64, glibc and musl), macOS (universal), iOS (arm64),
+Windows (x86-64), Android (arm64), libretro / `forge-c`, and WebAssembly. [Status](status.md) says
+what is implemented and where the known gaps are.
 
 ## Where it comes from
 
-lynxemu is our own implementation in Rust under MPL-2.0, written from public Atari Lynx hardware
-documentation and tests (not a port of another emulator). [How it was made](how-it-was-made.md) and
-[the credits](../ATTRIBUTION.md) describe every source used.
+lynxemu is our own implementation in pure Rust under MPL-2.0, written from public Atari Lynx
+hardware documentation and tests rather than ported from another emulator.
+[How it was made](how-it-was-made.md) and [Attribution](../ATTRIBUTION.md) describe every source
+used.
 
 ## What we added
 
-- **Built-in HLE boot loader:** commercial cartridges decrypt and start with no external
-  `lynxboot.img` file ([Built-in HLE boot loader](hw/boot.md)).
-- **Shared CMOS 65SC02 core:** `Variant::Cmos65sc02` in `forge-6502`, shared with other emuforge
-  cores ([CPU and memory map](hw/cpu-and-memory.md)).
-- **Automatic handheld orientation:** portrait and landscape screen and D-pad rotation from
-  cartridge metadata, with live manual override in the menu ([Cartridges and EEPROM](hw/cartridges.md#screen-orientation-and-title-identification)).
-- **Event-driven speed with bit-exact output:** lazy Mikey catch-up, wait-loop skipping, and
-  specialized Suzy sprite loops cut headless frame time by 2.6×–4.5× with identical RAM, video,
-  and audio ([Performance](performance.md)).
-- **Standard emuforge modes:** standalone app, libretro core, WebAssembly core, compatibility lab,
-  and headless developer CLI.
+- **Built-in HLE boot loader:** Decrypts commercial stage-0 cartridge headers (`c^3 mod N`) into
+  `$0200` and handles `$FE00`/`$FE4A` boot traps with no external `lynxboot.img` file
+  ([Built-in HLE boot loader](hw/boot.md)).
+- **Shared CMOS 65SC02 core:** `Variant::Cmos65sc02` in `forge-6502`, shared across emuforge cores
+  ([CPU and memory map](hw/cpu-and-memory.md)).
+- **Automatic handheld orientation and controls:** Portrait, landscape, and 180-degree screen
+  rotation with automatic D-pad rotation (`Auto-Rotate D-Pad`) and live manual override
+  ([Using lynxemu](using.md)).
+- **Event-driven speed with bit-exact output:** Lazy Mikey catch-up, wait-loop skipping, and
+  specialized Suzy sprite loops cut headless frame time by 2.6x to 4.5x with bit-identical RAM,
+  video, and audio ([Performance](performance.md)).
+- **Default-built extras and standard emuforge modes:** Optional Atari Lynx LCD color correction,
+  2/3/4-frame LCD ghosting (`forge-extra-lcd`), Stereo/Mono audio and low-pass filter, optional
+  `60 Hz` / `75 Hz` refresh override, plus standalone, dual-export libretro / `forge-c`,
+  WebAssembly, compatibility lab, and headless developer CLI ([Features](features.md)).
