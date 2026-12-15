@@ -283,7 +283,30 @@ impl Lynx {
                 if bus.mikey.cpu_sleep {
                     if bus.suzy.pending_ticks > 0 {
                         // Account for Suzy bus hold cycles while advancing Mikey timers/audio.
-                        let chunk = bus.suzy.pending_ticks.min(64);
+                        // Coalesce quiet 64-tick chunks strictly before the next Mikey event so
+                        // crossing chunks still run at exact 64-tick granularity.
+                        let chunk = if bus.mikey.irq_pending == 0 {
+                            let quiet = bus.next_event.saturating_sub(1);
+                            let rem_frame = MAX_FRAME_TICKS
+                                .saturating_sub(*bus.master_ticks - start_ticks)
+                                .min(u64::from(u32::MAX))
+                                as u32;
+                            if bus.suzy.pending_ticks <= quiet
+                                && bus.suzy.pending_ticks <= rem_frame
+                            {
+                                bus.suzy.pending_ticks
+                            } else {
+                                let coalesced =
+                                    quiet.min(bus.suzy.pending_ticks).min(rem_frame) & !63;
+                                if coalesced >= 64 {
+                                    coalesced
+                                } else {
+                                    bus.suzy.pending_ticks.min(64)
+                                }
+                            }
+                        } else {
+                            bus.suzy.pending_ticks.min(64)
+                        };
                         bus.suzy.pending_ticks -= chunk;
                         bus.mikey.step(chunk, bus.ram);
                         *bus.master_ticks += u64::from(chunk);
@@ -1004,5 +1027,74 @@ mod tests {
         }
         assert_eq!(a.audio_samples, b.audio_samples);
         assert!(!a.audio_samples.is_empty());
+    }
+
+    #[test]
+    fn cpusleep_coalescing_matches_64_tick_stepping_with_active_audio_and_irqs() {
+        let ram = [0x3Cu8; 0x10000];
+        let mut cart = Cartridge::load(&vec![0u8; 512]).unwrap();
+        let mut seed = 0xCAFE_1234_5678_9ABCu64;
+        let mut next_u32 = || -> u32 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed as u32
+        };
+
+        for case in 0..64 {
+            let mut ref_m = Mikey::new();
+            ref_m.write(0xFD20, ((next_u32() & 0x3F) + 1) as u8, &mut cart);
+            ref_m.write(0xFD21, (next_u32() & 0xFF) as u8, &mut cart);
+            ref_m.write(0xFD24, ((next_u32() & 0x3F) + 1) as u8, &mut cart);
+            ref_m.write(0xFD25, 0x18 | ((next_u32() % 6) as u8), &mut cart);
+            if case % 3 == 0 {
+                // Enable Timer 0 HBlank IRQ to test mid-sleep wake-up.
+                ref_m.write(0xFD01, 0x98, &mut cart);
+            }
+            ref_m.cpu_sleep = true;
+
+            let mut fast_m = ref_m.clone();
+            let pending = (next_u32() % 6000) + 1;
+
+            let mut ref_pending = pending;
+            while ref_m.cpu_sleep && ref_pending > 0 {
+                let chunk = ref_pending.min(64);
+                ref_pending -= chunk;
+                ref_m.step(chunk, &ram);
+                if ref_pending == 0 {
+                    ref_m.cpu_sleep = false;
+                }
+            }
+
+            let mut fast_pending = pending;
+            let mut next_ev = fast_m.next_event_ticks();
+            while fast_m.cpu_sleep && fast_pending > 0 {
+                let chunk = if fast_m.irq_pending == 0 {
+                    let quiet = next_ev.saturating_sub(1);
+                    if fast_pending <= quiet {
+                        fast_pending
+                    } else {
+                        let coalesced = quiet.min(fast_pending) & !63;
+                        if coalesced >= 64 { coalesced } else { fast_pending.min(64) }
+                    }
+                } else {
+                    fast_pending.min(64)
+                };
+                fast_pending -= chunk;
+                fast_m.step(chunk, &ram);
+                next_ev = fast_m.next_event_ticks();
+                if fast_pending == 0 {
+                    fast_m.cpu_sleep = false;
+                }
+            }
+
+            assert_eq!(fast_pending, ref_pending, "case {case} pending");
+            assert_eq!(fast_m.cpu_sleep, ref_m.cpu_sleep, "case {case} sleep");
+            assert_eq!(fast_m.irq_pending, ref_m.irq_pending, "case {case} irq");
+            assert_eq!(fast_m.timers, ref_m.timers, "case {case} timers");
+            assert_eq!(fast_m.audio, ref_m.audio, "case {case} audio");
+            assert_eq!(fast_m.audio_samples, ref_m.audio_samples, "case {case} samples");
+            assert_eq!(fast_m.framebuffer, ref_m.framebuffer, "case {case} fb");
+        }
     }
 }
