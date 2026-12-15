@@ -1144,44 +1144,59 @@ impl Mikey {
 
         let row = (SCREEN_HEIGHT - 1) - t2_count;
         let row_out = row * SCREEN_WIDTH * 4;
+        let dst_row = self.framebuffer[row_out..row_out + SCREEN_WIDTH * 4].as_chunks_mut::<4>().0;
         // Epyx Lynx Hardware Manual: DISPCTL ($FD92) bit 0 = DMA_ENABLE, bit 1 = DISP_FLIP,
         // bit 2 = 4-bit color, bit 3 = color.
         let dma_enabled = self.dispctl & 0x01 != 0;
         if !dma_enabled {
-            for x in 0..SCREEN_WIDTH {
-                let p = row_out + x * 4;
-                self.framebuffer[p..p + 4].copy_from_slice(&[0, 0, 0, 255]);
-            }
+            dst_row.fill([0, 0, 0, 255]);
             return;
         }
 
+        let pal = &self.pal_rgba;
+        let dst_pairs = dst_row.as_chunks_mut::<2>().0;
         let flipped = self.dispctl & 0x02 != 0;
         if !flipped {
-            let mut addr = self.video_dma_addr;
-            for bx in 0..80 {
-                let byte = ram[usize::from(addr)];
-                addr = addr.wrapping_add(1);
-                let hi = usize::from(byte >> 4);
-                let lo = usize::from(byte & 0x0F);
-                let p0 = row_out + (bx * 2) * 4;
-                self.framebuffer[p0..p0 + 4].copy_from_slice(&self.pal_rgba[hi]);
-                self.framebuffer[p0 + 4..p0 + 8].copy_from_slice(&self.pal_rgba[lo]);
+            let start = usize::from(self.video_dma_addr);
+            if start <= 0x10000 - 80 {
+                let src = &ram[start..start + 80];
+                for (pair, &byte) in dst_pairs.iter_mut().zip(src.iter()) {
+                    pair[0] = pal[usize::from(byte >> 4)];
+                    pair[1] = pal[usize::from(byte & 0x0F)];
+                }
+                self.video_dma_addr = self.video_dma_addr.wrapping_add(80);
+            } else {
+                let mut addr = self.video_dma_addr;
+                for pair in dst_pairs {
+                    let byte = ram[usize::from(addr)];
+                    addr = addr.wrapping_add(1);
+                    pair[0] = pal[usize::from(byte >> 4)];
+                    pair[1] = pal[usize::from(byte & 0x0F)];
+                }
+                self.video_dma_addr = addr;
             }
-            self.video_dma_addr = addr;
         } else {
             // Flipped 180° mode: scan backward from latched DISPADR | 3, low nibble first.
-            let mut addr =
+            let addr0 =
                 if row == 0 { (self.dispadr & 0xFFFC) | 0x0003 } else { self.video_dma_addr };
-            for bx in 0..80 {
-                let byte = ram[usize::from(addr)];
-                addr = addr.wrapping_sub(1);
-                let lo = usize::from(byte & 0x0F);
-                let hi = usize::from(byte >> 4);
-                let p0 = row_out + (bx * 2) * 4;
-                self.framebuffer[p0..p0 + 4].copy_from_slice(&self.pal_rgba[lo]);
-                self.framebuffer[p0 + 4..p0 + 8].copy_from_slice(&self.pal_rgba[hi]);
+            let start = usize::from(addr0);
+            if start >= 79 {
+                let src = &ram[start - 79..=start];
+                for (pair, &byte) in dst_pairs.iter_mut().zip(src.iter().rev()) {
+                    pair[0] = pal[usize::from(byte & 0x0F)];
+                    pair[1] = pal[usize::from(byte >> 4)];
+                }
+                self.video_dma_addr = addr0.wrapping_sub(80);
+            } else {
+                let mut addr = addr0;
+                for pair in dst_pairs {
+                    let byte = ram[usize::from(addr)];
+                    addr = addr.wrapping_sub(1);
+                    pair[0] = pal[usize::from(byte & 0x0F)];
+                    pair[1] = pal[usize::from(byte >> 4)];
+                }
+                self.video_dma_addr = addr;
             }
-            self.video_dma_addr = addr;
         }
     }
 

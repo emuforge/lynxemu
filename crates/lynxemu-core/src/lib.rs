@@ -922,4 +922,87 @@ mod tests {
             assert_eq!(batched.framebuffer, exact.framebuffer, "case {case} framebuffer");
         }
     }
+
+    #[test]
+    fn mikey_on_hblank_fast_slices_match_wrapping_normal_flipped_and_dma_off() {
+        let mut ram = [0u8; 0x10000];
+        for (i, b) in ram.iter_mut().enumerate() {
+            *b = ((i.wrapping_mul(29)) ^ (i >> 4)) as u8;
+        }
+        let mut cart = Cartridge::load(&vec![0u8; 512]).unwrap();
+
+        for (dispctl, dispadr) in [
+            (0x0Du8, 0x2000u16), // normal contiguous
+            (0x0Du8, 0xFFD0u16), // normal wrapping past 0xFFFF
+            (0x0Fu8, 0x4000u16), // flipped contiguous
+            (0x0Fu8, 0x0010u16), // flipped wrapping below 0x0000
+            (0x0Cu8, 0x2000u16), // DMA disabled
+        ] {
+            let mut m = Mikey::new();
+            for p in 0..16u16 {
+                m.write(0xFDA0 + p, p as u8, &mut cart);
+                m.write(0xFDB0 + p, ((p << 4) | (15 - p)) as u8, &mut cart);
+            }
+            m.write(0xFD92, dispctl, &mut cart);
+            m.write(0xFD94, dispadr as u8, &mut cart);
+            m.write(0xFD95, (dispadr >> 8) as u8, &mut cart);
+            // Step through 5 scanlines (lines 104, 103, 102 latch, 101 row 0, 100 row 1).
+            for _ in 0..5 {
+                m.step(159 * 16, &ram);
+            }
+            let dma_en = dispctl & 0x01 != 0;
+            let flipped = dispctl & 0x02 != 0;
+            let mut ref_addr = if flipped { (dispadr & 0xFFFC) | 0x0003 } else { dispadr & 0xFFFC };
+            for row in 0..2usize {
+                for bx in 0..80usize {
+                    let p0 = (row * SCREEN_WIDTH + bx * 2) * 4;
+                    if !dma_en {
+                        assert_eq!(&m.framebuffer[p0..p0 + 8], &[0, 0, 0, 255, 0, 0, 0, 255]);
+                    } else {
+                        let byte = ram[usize::from(ref_addr)];
+                        ref_addr = if flipped {
+                            ref_addr.wrapping_sub(1)
+                        } else {
+                            ref_addr.wrapping_add(1)
+                        };
+                        let (c0, c1) = if flipped {
+                            (usize::from(byte & 0x0F), usize::from(byte >> 4))
+                        } else {
+                            (usize::from(byte >> 4), usize::from(byte & 0x0F))
+                        };
+                        assert_eq!(&m.framebuffer[p0..p0 + 4], &m.pal_rgba[c0]);
+                        assert_eq!(&m.framebuffer[p0 + 4..p0 + 8], &m.pal_rgba[c1]);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn mikey_constant_mix_audio_shortcut_handles_mid_window_writes_and_state_reload() {
+        let ram = [0u8; 0x10000];
+        let mut cart = Cartridge::load(&vec![0u8; 512]).unwrap();
+        let mut a = Mikey::new();
+        a.write(0xFD22, 40, &mut cart); // AUD0OUT = 40
+        // Step halfway into a 48 kHz sample window (~160 of 333.33 ticks).
+        a.step(160, &ram);
+        // Save state mid-window and load into `b`.
+        let mut io = StateIo::save();
+        a.state(&mut io);
+        let bytes = io.into_bytes();
+        let mut b = Mikey::new();
+        let mut load_io = StateIo::load(bytes);
+        b.state(&mut load_io);
+        assert!(load_io.failed().is_none());
+
+        // Mutate audio mid-window on both and complete several sample windows.
+        a.write(0xFD22, 100, &mut cart);
+        b.write(0xFD22, 100, &mut cart);
+        for _ in 0..10 {
+            a.step(200, &ram);
+            b.step(200, &ram);
+        }
+        assert_eq!(a.audio_samples, b.audio_samples);
+        assert!(!a.audio_samples.is_empty());
+    }
 }
