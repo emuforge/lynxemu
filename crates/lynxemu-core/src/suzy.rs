@@ -791,26 +791,215 @@ impl Suzy {
                     let y = cur_y as usize;
                     let row_vid = self.vidbas.wrapping_add((y * 80) as u16);
                     let row_coll = self.collbas.wrapping_add((y * 80) as u16);
-                    let mut x = cur_x;
-                    let mut h_acc = h_init;
-                    let hsiz_u32 = u32::from(cur_hsiz);
-                    for &raw_px in &line_buf[..pixel_count] {
-                        h_acc += hsiz_u32;
-                        let span = h_acc >> 8;
-                        h_acc &= 0xFF;
-                        if span == 0 {
-                            continue;
+                    let vid_flat = usize::from(row_vid) <= 0x10000 - 80;
+                    let coll_flat = usize::from(row_coll) <= 0x10000 - 80;
+                    let disjoint_vid_coll = row_vid.wrapping_sub(row_coll) >= 80
+                        && row_coll.wrapping_sub(row_vid) >= 80;
+
+                    // 1:1 unscaled horizontal fast path (`cur_hsiz == 0x0100`, `h_init < 0x0100`):
+                    // every source pixel maps to exactly 1 screen pixel, so clip the source row
+                    // once and eliminate per-pixel accumulator math and screen bounds checks.
+                    let handled_unscaled = if cur_hsiz == 0x0100
+                        && h_init < 0x0100
+                        && pixel_count > 0
+                        && vid_flat
+                        && (fast_video_only
+                            || (spr_type == 4 && collide_enabled && coll_flat && disjoint_vid_coll))
+                    {
+                        let (lo, hi) = if dx > 0 {
+                            ((-cur_x).max(0), (SCREEN_WIDTH as i32 - cur_x).min(pixel_count as i32))
+                        } else {
+                            (
+                                (cur_x - (SCREEN_WIDTH as i32 - 1)).max(0),
+                                (cur_x + 1).min(pixel_count as i32),
+                            )
+                        };
+                        if lo < hi {
+                            let vis_src = &line_buf[lo as usize..hi as usize];
+                            pixels_drawn += vis_src.len() as u32;
+                            let v_base = usize::from(row_vid);
+                            if fast_video_only {
+                                let vrow = &mut ram[v_base..v_base + 80];
+                                if dx > 0 {
+                                    let mut ux = (cur_x + lo) as usize;
+                                    if !transparent_zero {
+                                        ever_on = true;
+                                        let mut rem = vis_src;
+                                        if ux & 1 != 0 {
+                                            let pen = self.pen_index[usize::from(rem[0] & 0x0F)];
+                                            let b = ux >> 1;
+                                            vrow[b] = (vrow[b] & 0xF0) | (pen & 0x0F);
+                                            ux += 1;
+                                            rem = &rem[1..];
+                                        }
+                                        let (pairs, tail) = rem.as_chunks::<2>();
+                                        let mut b = ux >> 1;
+                                        for pair in pairs {
+                                            let p0 = self.pen_index[usize::from(pair[0] & 0x0F)];
+                                            let p1 = self.pen_index[usize::from(pair[1] & 0x0F)];
+                                            vrow[b] = (p0 << 4) | (p1 & 0x0F);
+                                            b += 1;
+                                        }
+                                        if let Some(&last) = tail.first() {
+                                            let pen = self.pen_index[usize::from(last & 0x0F)];
+                                            vrow[b] = (vrow[b] & 0x0F) | (pen << 4);
+                                        }
+                                    } else {
+                                        for &raw_px in vis_src {
+                                            let pen = self.pen_index[usize::from(raw_px & 0x0F)];
+                                            if pen != 0 {
+                                                let b = ux >> 1;
+                                                vrow[b] = if ux & 1 == 0 {
+                                                    (vrow[b] & 0x0F) | (pen << 4)
+                                                } else {
+                                                    (vrow[b] & 0xF0) | (pen & 0x0F)
+                                                };
+                                                ever_on = true;
+                                            }
+                                            ux += 1;
+                                        }
+                                    }
+                                } else {
+                                    let mut ux = (cur_x - lo) as usize;
+                                    for &raw_px in vis_src {
+                                        let pen = self.pen_index[usize::from(raw_px & 0x0F)];
+                                        if !transparent_zero || pen != 0 {
+                                            let b = ux >> 1;
+                                            vrow[b] = if ux & 1 == 0 {
+                                                (vrow[b] & 0x0F) | (pen << 4)
+                                            } else {
+                                                (vrow[b] & 0xF0) | (pen & 0x0F)
+                                            };
+                                            ever_on = true;
+                                        }
+                                        ux = ux.wrapping_sub(1);
+                                    }
+                                }
+                            } else {
+                                // `spr_type == 4 && collide_enabled` (NORMAL with disjoint flat buffers)
+                                let c_base = usize::from(row_coll);
+                                let mut ux = if dx > 0 {
+                                    (cur_x + lo) as usize
+                                } else {
+                                    (cur_x - lo) as usize
+                                };
+                                for &raw_px in vis_src {
+                                    let pen = self.pen_index[usize::from(raw_px & 0x0F)];
+                                    if pen != 0 {
+                                        let b = ux >> 1;
+                                        if ux & 1 == 0 {
+                                            ram[v_base + b] = (ram[v_base + b] & 0x0F) | (pen << 4);
+                                            let old_c = ram[c_base + b];
+                                            let existing = old_c >> 4;
+                                            if existing > fred {
+                                                fred = existing;
+                                            }
+                                            ram[c_base + b] = (old_c & 0x0F) | (coll_id << 4);
+                                        } else {
+                                            ram[v_base + b] =
+                                                (ram[v_base + b] & 0xF0) | (pen & 0x0F);
+                                            let old_c = ram[c_base + b];
+                                            let existing = old_c & 0x0F;
+                                            if existing > fred {
+                                                fred = existing;
+                                            }
+                                            ram[c_base + b] = (old_c & 0xF0) | (coll_id & 0x0F);
+                                        }
+                                        ever_on = true;
+                                    }
+                                    ux = if dx > 0 { ux + 1 } else { ux.wrapping_sub(1) };
+                                }
+                            }
                         }
-                        let pen = self.pen_index[usize::from(raw_px & 0x0F)];
-                        if pen == 0 && transparent_zero {
-                            pixels_drawn += count_visible_span(x, dx, span);
-                            x += dx * (span as i32);
-                            continue;
-                        }
-                        if fast_video_only {
-                            for _ in 0..span {
-                                if (0..SCREEN_WIDTH as i32).contains(&x) {
-                                    let ux = x as usize;
+                        true
+                    } else {
+                        false
+                    };
+
+                    if !handled_unscaled {
+                        let mut x = cur_x;
+                        let mut h_acc = h_init;
+                        let hsiz_u32 = u32::from(cur_hsiz);
+                        for &raw_px in &line_buf[..pixel_count] {
+                            if (dx > 0 && x >= SCREEN_WIDTH as i32) || (dx < 0 && x < 0) {
+                                break;
+                            }
+                            h_acc += hsiz_u32;
+                            let span = h_acc >> 8;
+                            h_acc &= 0xFF;
+                            if span == 0 {
+                                continue;
+                            }
+                            let s = span as i32;
+                            let (lo, hi) = if dx > 0 { (x, x + s - 1) } else { (x - s + 1, x) };
+                            let x_start = x;
+                            x += dx * s;
+                            if lo >= SCREEN_WIDTH as i32 || hi < 0 {
+                                continue;
+                            }
+                            let vis_start = lo.max(0) as usize;
+                            let vis_end = (hi.min(SCREEN_WIDTH as i32 - 1) + 1) as usize;
+                            let vis_len = (vis_end - vis_start) as u32;
+                            let pen = self.pen_index[usize::from(raw_px & 0x0F)];
+                            if pen == 0 && transparent_zero {
+                                pixels_drawn += vis_len;
+                                continue;
+                            }
+                            if fast_video_only && vid_flat {
+                                let v_base = usize::from(row_vid);
+                                fill_video_span(
+                                    &mut ram[v_base..v_base + 80],
+                                    vis_start,
+                                    vis_end,
+                                    pen,
+                                );
+                                ever_on = true;
+                                pixels_drawn += vis_len;
+                            } else if spr_type == 0
+                                && collide_enabled
+                                && vid_flat
+                                && coll_flat
+                                && disjoint_vid_coll
+                            {
+                                // BACKGROUND with collision enabled: writes video and collision
+                                // directly without reading `fred`.
+                                let v_base = usize::from(row_vid);
+                                let c_base = usize::from(row_coll);
+                                fill_video_span(
+                                    &mut ram[v_base..v_base + 80],
+                                    vis_start,
+                                    vis_end,
+                                    pen,
+                                );
+                                fill_video_span(
+                                    &mut ram[c_base..c_base + 80],
+                                    vis_start,
+                                    vis_end,
+                                    coll_id,
+                                );
+                                ever_on = true;
+                                pixels_drawn += vis_len;
+                            } else if spr_type == 4
+                                && collide_enabled
+                                && vid_flat
+                                && coll_flat
+                                && disjoint_vid_coll
+                            {
+                                // Common NORMAL sprite with collision enabled (`pen != 0` here).
+                                fill_normal_collide_span(
+                                    ram,
+                                    usize::from(row_vid),
+                                    usize::from(row_coll),
+                                    vis_start,
+                                    vis_end,
+                                    pen,
+                                    coll_id,
+                                    &mut fred,
+                                );
+                                ever_on = true;
+                                pixels_drawn += vis_len;
+                            } else if fast_video_only {
+                                for ux in vis_start..vis_end {
                                     let vaddr = usize::from(row_vid.wrapping_add((ux >> 1) as u16));
                                     let old = ram[vaddr];
                                     ram[vaddr] = if (ux & 1) == 0 {
@@ -818,59 +1007,29 @@ impl Suzy {
                                     } else {
                                         (old & 0xF0) | (pen & 0x0F)
                                     };
-                                    ever_on = true;
-                                    pixels_drawn += 1;
                                 }
-                                x += dx;
-                            }
-                        } else if spr_type == 4 && collide_enabled {
-                            // Common NORMAL sprite with collision enabled (`pen != 0` here).
-                            for _ in 0..span {
-                                if (0..SCREEN_WIDTH as i32).contains(&x) {
-                                    let ux = x as usize;
-                                    let byte_off = (ux >> 1) as u16;
-                                    let vaddr = usize::from(row_vid.wrapping_add(byte_off));
-                                    let caddr = usize::from(row_coll.wrapping_add(byte_off));
-                                    if (ux & 1) == 0 {
-                                        ram[vaddr] = (ram[vaddr] & 0x0F) | (pen << 4);
-                                        let old_c = ram[caddr];
-                                        let existing = old_c >> 4;
-                                        if existing > fred {
-                                            fred = existing;
+                                ever_on = true;
+                                pixels_drawn += vis_len;
+                            } else {
+                                let mut px = x_start;
+                                for _ in 0..span {
+                                    if (0..SCREEN_WIDTH as i32).contains(&px) {
+                                        if self.plot_pixel(
+                                            ram,
+                                            px as usize,
+                                            y,
+                                            pen,
+                                            spr_type,
+                                            collide_enabled,
+                                            coll_id,
+                                            &mut fred,
+                                        ) {
+                                            ever_on = true;
                                         }
-                                        ram[caddr] = (old_c & 0x0F) | (coll_id << 4);
-                                    } else {
-                                        ram[vaddr] = (ram[vaddr] & 0xF0) | (pen & 0x0F);
-                                        let old_c = ram[caddr];
-                                        let existing = old_c & 0x0F;
-                                        if existing > fred {
-                                            fred = existing;
-                                        }
-                                        ram[caddr] = (old_c & 0xF0) | (coll_id & 0x0F);
+                                        pixels_drawn += 1;
                                     }
-                                    ever_on = true;
-                                    pixels_drawn += 1;
+                                    px += dx;
                                 }
-                                x += dx;
-                            }
-                        } else {
-                            for _ in 0..span {
-                                if (0..SCREEN_WIDTH as i32).contains(&x) {
-                                    if self.plot_pixel(
-                                        ram,
-                                        x as usize,
-                                        y,
-                                        pen,
-                                        spr_type,
-                                        collide_enabled,
-                                        coll_id,
-                                        &mut fred,
-                                    ) {
-                                        ever_on = true;
-                                    }
-                                    pixels_drawn += 1;
-                                }
-                                x += dx;
                             }
                         }
                     }
@@ -1025,15 +1184,87 @@ impl Suzy {
     }
 }
 
-/// Counts how many integer positions in `x, x+dx, ..., x+(span-1)*dx` (with `dx` in `{-1, 1}`)
-/// fall within `0..SCREEN_WIDTH`.
+/// Fills clipped pixel range `vis_start..vis_end` (`0 <= vis_start < vis_end <= 160`) in a
+/// single 80-byte 4bpp scanline row with `pen`, using aligned byte-pair `slice::fill` for the
+/// interior pairs.
 #[inline(always)]
-fn count_visible_span(x: i32, dx: i32, span: u32) -> u32 {
-    let s = span as i32;
-    let (lo, hi) = if dx > 0 { (x, x + s - 1) } else { (x - s + 1, x) };
-    let start = lo.max(0);
-    let end = hi.min(SCREEN_WIDTH as i32 - 1);
-    if end >= start { (end - start + 1) as u32 } else { 0 }
+fn fill_video_span(vrow: &mut [u8], vis_start: usize, vis_end: usize, pen: u8) {
+    let mut cur = vis_start;
+    if cur & 1 != 0 {
+        let b = cur >> 1;
+        vrow[b] = (vrow[b] & 0xF0) | (pen & 0x0F);
+        cur += 1;
+    }
+    let b_start = cur >> 1;
+    let b_end = vis_end >> 1;
+    if b_start < b_end {
+        let pair = (pen << 4) | (pen & 0x0F);
+        vrow[b_start..b_end].fill(pair);
+    }
+    if vis_end & 1 != 0 {
+        let b = vis_end >> 1;
+        vrow[b] = (vrow[b] & 0x0F) | (pen << 4);
+    }
+}
+
+/// Fills clipped pixel range `vis_start..vis_end` for a colliding `NORMAL` sprite (`pen != 0`)
+/// across disjoint, non-wrapping video and collision scanline rows, updating `fred` with the
+/// maximum previously stored collision ID.
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn fill_normal_collide_span(
+    ram: &mut [u8; 0x10000],
+    v_base: usize,
+    c_base: usize,
+    vis_start: usize,
+    vis_end: usize,
+    pen: u8,
+    coll_id: u8,
+    fred: &mut u8,
+) {
+    let mut cur = vis_start;
+    let mut max_c = *fred;
+    if cur & 1 != 0 {
+        let b = cur >> 1;
+        ram[v_base + b] = (ram[v_base + b] & 0xF0) | (pen & 0x0F);
+        let old_c = ram[c_base + b];
+        let existing = old_c & 0x0F;
+        if existing > max_c {
+            max_c = existing;
+        }
+        ram[c_base + b] = (old_c & 0xF0) | (coll_id & 0x0F);
+        cur += 1;
+    }
+    let b_start = cur >> 1;
+    let b_end = vis_end >> 1;
+    if b_start < b_end {
+        let pen_pair = (pen << 4) | (pen & 0x0F);
+        let coll_pair = (coll_id << 4) | (coll_id & 0x0F);
+        ram[v_base + b_start..v_base + b_end].fill(pen_pair);
+        for slot in &mut ram[c_base + b_start..c_base + b_end] {
+            let old_c = *slot;
+            let hi = old_c >> 4;
+            let lo = old_c & 0x0F;
+            if hi > max_c {
+                max_c = hi;
+            }
+            if lo > max_c {
+                max_c = lo;
+            }
+            *slot = coll_pair;
+        }
+    }
+    if vis_end & 1 != 0 {
+        let b = vis_end >> 1;
+        ram[v_base + b] = (ram[v_base + b] & 0x0F) | (pen << 4);
+        let old_c = ram[c_base + b];
+        let existing = old_c >> 4;
+        if existing > max_c {
+            max_c = existing;
+        }
+        ram[c_base + b] = (old_c & 0x0F) | (coll_id << 4);
+    }
+    *fred = max_c;
 }
 
 /// MSB-first bit reader over a sprite data line in RAM (buffered `u32` shifter).
@@ -1231,5 +1462,208 @@ impl Stateful for Suzy {
             self.pending_ticks.state(io);
             self.scbs_drawn.state(io);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fill_video_span_and_collide_span_match_pixel_by_pixel_for_all_subranges() {
+        let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+        let mut next = || -> u8 {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 56) as u8
+        };
+
+        let mut base_ram = [0u8; 0x10000];
+        for b in &mut base_ram[0x2000..0x2050] {
+            *b = next();
+        }
+        for b in &mut base_ram[0x4000..0x4050] {
+            *b = next();
+        }
+
+        // Test every edge alignment across a 20-pixel window plus full-row 0..160.
+        let mut ranges: Vec<(usize, usize)> = Vec::new();
+        for s in 0..20usize {
+            for e in (s + 1)..=20usize {
+                ranges.push((s, e));
+            }
+        }
+        ranges.extend([(0, 160), (1, 160), (0, 159), (1, 159), (158, 160), (159, 160)]);
+
+        for (vis_start, vis_end) in ranges {
+            let pen = (next() & 0x0E) + 1;
+            let coll_id = next() & 0x0F;
+            let init_fred = next() & 0x07;
+
+            let mut fast = base_ram;
+            let mut ref_ram = base_ram;
+            let mut fast_fred = init_fred;
+            let mut ref_fred = init_fred;
+
+            fill_video_span(&mut fast[0x2000..0x2050], vis_start, vis_end, pen);
+            for ux in vis_start..vis_end {
+                let b = 0x2000 + (ux >> 1);
+                ref_ram[b] = if ux & 1 == 0 {
+                    (ref_ram[b] & 0x0F) | (pen << 4)
+                } else {
+                    (ref_ram[b] & 0xF0) | (pen & 0x0F)
+                };
+            }
+            assert_eq!(
+                &fast[0x2000..0x2050],
+                &ref_ram[0x2000..0x2050],
+                "fill_video_span mismatch for {vis_start}..{vis_end}"
+            );
+
+            fast = base_ram;
+            ref_ram = base_ram;
+            fill_normal_collide_span(
+                &mut fast,
+                0x2000,
+                0x4000,
+                vis_start,
+                vis_end,
+                pen,
+                coll_id,
+                &mut fast_fred,
+            );
+            for ux in vis_start..vis_end {
+                let vb = 0x2000 + (ux >> 1);
+                let cb = 0x4000 + (ux >> 1);
+                if ux & 1 == 0 {
+                    ref_ram[vb] = (ref_ram[vb] & 0x0F) | (pen << 4);
+                    ref_fred = ref_fred.max(ref_ram[cb] >> 4);
+                    ref_ram[cb] = (ref_ram[cb] & 0x0F) | (coll_id << 4);
+                } else {
+                    ref_ram[vb] = (ref_ram[vb] & 0xF0) | (pen & 0x0F);
+                    ref_fred = ref_fred.max(ref_ram[cb] & 0x0F);
+                    ref_ram[cb] = (ref_ram[cb] & 0xF0) | (coll_id & 0x0F);
+                }
+            }
+            assert_eq!(fast_fred, ref_fred, "fred mismatch for {vis_start}..{vis_end}");
+            assert_eq!(
+                &fast[0x2000..0x2050],
+                &ref_ram[0x2000..0x2050],
+                "collide video mismatch for {vis_start}..{vis_end}"
+            );
+            assert_eq!(
+                &fast[0x4000..0x4050],
+                &ref_ram[0x4000..0x4050],
+                "collide buf mismatch for {vis_start}..{vis_end}"
+            );
+        }
+    }
+
+    #[test]
+    fn suzy_unscaled_and_scaled_fast_paths_match_reference_plot_pixel() {
+        let mut cart = Cartridge::load(&vec![0u8; 512]).unwrap();
+        // Test combinations of sprite type, collide, hflip, hpos (clipped left/mid/right),
+        // hsiz (1:1 unscaled, scaled down, scaled up), hsizoff (<256 and >=256), and
+        // disjoint vs overlapping vidbas/collbas.
+        let configs = [
+            // (spr_type, collide, hflip, hpos, hsiz, hsizoff, vidbas, collbas)
+            (0u8, false, false, -3i16, 0x0100u16, 0x007Fu16, 0x2000u16, 0x4000u16),
+            (0u8, true, false, 0i16, 0xA000u16, 0x007Fu16, 0x2000u16, 0x4000u16),
+            (4u8, false, false, 5i16, 0x0100u16, 0x007Fu16, 0x2000u16, 0x4000u16),
+            (4u8, false, true, 162i16, 0x0100u16, 0x007Fu16, 0x2000u16, 0x4000u16),
+            (4u8, true, false, 1i16, 0x0100u16, 0x007Fu16, 0x2000u16, 0x4000u16),
+            (4u8, true, true, 12i16, 0x0100u16, 0x007Fu16, 0x2000u16, 0x4000u16),
+            (4u8, true, false, -4i16, 0x0280u16, 0x007Fu16, 0x2000u16, 0x4000u16),
+            (4u8, false, false, 3i16, 0x0100u16, 0x0180u16, 0x2000u16, 0x4000u16),
+            (4u8, true, false, 4i16, 0x0100u16, 0x007Fu16, 0x2000u16, 0x2000u16), // overlapping
+            (5u8, false, false, 0i16, 0x0100u16, 0x007Fu16, 0xFFD0u16, 0x4000u16), // wrapping vidbas
+        ];
+
+        for (idx, &(spr_type, collide, hflip, hpos, hsiz, hsizoff, vidbas, collbas)) in
+            configs.iter().enumerate()
+        {
+            let mut ram_fast = [0u8; 0x10000];
+            for (i, b) in ram_fast.iter_mut().enumerate() {
+                *b = ((i * 7 + idx * 13) & 0x77) as u8;
+            }
+            // Literal 4bpp 6-pixel row: pens [0, 3, 7, 0, 12, 5] + trailing 0x00 pad byte
+            let line_bytes: [u8; 5] = [0x05, 0x03, 0x70, 0xC5, 0x00];
+            let data: [u8; 6] =
+                [line_bytes[0], line_bytes[1], line_bytes[2], line_bytes[3], line_bytes[4], 0x00];
+            ram_fast[0x0340..0x0340 + data.len()].copy_from_slice(&data);
+
+            let sprctl0 = 0xC0 | (u8::from(hflip) << 5) | spr_type;
+            let sprctl1 = 0x90; // LITERAL | REHV
+            let sprcoll = if collide { 0x09 } else { 0x29 };
+            let [hp_lo, hp_hi] = (hpos as u16).to_le_bytes();
+            let [hs_lo, hs_hi] = hsiz.to_le_bytes();
+            let scb: [u8; 23] = [
+                sprctl0, sprctl1, sprcoll, 0x00, 0x00, 0x40, 0x03, hp_lo, hp_hi, 0x00, 0x00, hs_lo,
+                hs_hi, 0x00, 0x01, 0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF,
+            ];
+            ram_fast[0x0300..0x0300 + scb.len()].copy_from_slice(&scb);
+            let mut ram_ref = ram_fast;
+
+            let mut suzy = Suzy::new();
+            suzy.vidbas = vidbas;
+            suzy.collbas = collbas;
+            suzy.colloff = 0x0020;
+            suzy.hsizoff = hsizoff;
+            suzy.scbnext = 0x0300;
+            suzy.sprgo = 0x05; // GO | EVER_ON
+            suzy.write(0xFC91, 0x05, &mut ram_fast, &mut cart);
+
+            // Reference single-row render via `plot_pixel`.
+            let mut ref_suzy = Suzy::new();
+            ref_suzy.vidbas = vidbas;
+            ref_suzy.collbas = collbas;
+            ref_suzy.colloff = 0x0020;
+            ref_suzy.hsizoff = hsizoff;
+            ref_suzy.pen_index = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+            let mut line_buf = [0u8; 512];
+            let px_count = decode_literal_line(&ram_ref, 0x0341, 4, 4, &mut line_buf);
+            let dx = if hflip { -1i32 } else { 1i32 };
+            let mut x = i32::from(hpos);
+            let mut h_acc = u32::from(hsizoff);
+            let mut fred = 0u8;
+            let mut ever_on = false;
+            let mut pixels_drawn = 0u32;
+            for &raw_px in &line_buf[..px_count] {
+                h_acc += u32::from(hsiz);
+                let span = h_acc >> 8;
+                h_acc &= 0xFF;
+                let pen = ref_suzy.pen_index[usize::from(raw_px & 0x0F)];
+                for _ in 0..span {
+                    if (0..SCREEN_WIDTH as i32).contains(&x) {
+                        if ref_suzy.plot_pixel(
+                            &mut ram_ref,
+                            x as usize,
+                            0,
+                            pen,
+                            spr_type,
+                            collide,
+                            0x09,
+                            &mut fred,
+                        ) {
+                            ever_on = true;
+                        }
+                        pixels_drawn += 1;
+                    }
+                    x += dx;
+                }
+            }
+            let is_coll_type = matches!(spr_type, 0 | 2 | 3 | 4 | 6 | 7);
+            if collide && is_coll_type {
+                ram_ref[0x0320] = (fred & 0x7F) | if ever_on { 0x00 } else { 0x80 };
+            } else {
+                ram_ref[0x0320] = (ram_ref[0x0320] & 0x7F) | if ever_on { 0x00 } else { 0x80 };
+            }
+
+            assert_eq!(ram_fast, ram_ref, "RAM mismatch on config #{idx}");
+            assert_eq!(
+                suzy.pending_ticks,
+                64 + pixels_drawn * 4,
+                "ticks mismatch on config #{idx}"
+            );
+        }
     }
 }
