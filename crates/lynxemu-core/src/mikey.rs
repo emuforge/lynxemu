@@ -17,8 +17,8 @@ pub const MASTER_CLOCK_HZ: u64 = 16_000_000;
 /// Output audio sample rate in Hz (48 kHz stereo).
 pub const AUDIO_RATE_HZ: u64 = 48_000;
 
-/// Prescaler period in 16 MHz master ticks for timer clock sources `0..=6` (`1..=64 µs`).
-const PRESCALER_TICKS: [u32; 7] = [16, 32, 64, 128, 256, 512, 1024];
+/// Prescaler bit shift (`period = 1 << (clock_source + 4)`) for timer clock sources `0..=6` (`1..=64 µs`).
+const PRESCALER_SHIFT_BASE: u32 = 4;
 
 /// One Mikey hardware timer (`TIMER0`..`TIMER7`, `$FD00–$FD1F`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -106,8 +106,8 @@ impl Timer {
                 return u32::MAX;
             }
         }
-        let period = PRESCALER_TICKS[usize::from(self.clock_source())];
-        ((u32::from(self.count) + 1) * period).saturating_sub(self.accum).max(1)
+        let shift = u32::from(self.clock_source()) + PRESCALER_SHIFT_BASE;
+        ((u32::from(self.count) + 1) << shift).saturating_sub(self.accum).max(1)
     }
 
     /// Advances an unlinked timer by `ticks` 16 MHz cycles. Returns number of borrow-outs.
@@ -116,16 +116,17 @@ impl Timer {
         if !self.enabled() || self.is_linked() {
             return 0;
         }
-        let period = PRESCALER_TICKS[usize::from(self.clock_source())];
+        let shift = u32::from(self.clock_source()) + PRESCALER_SHIFT_BASE;
+        let period = 1u32 << shift;
         let total = self.accum + ticks;
         if total < period {
             self.accum = total;
             return 0;
         }
         // Fast O(1) path when all prescaler pulses stay above zero (no borrow-out).
-        let clocks = total / period;
+        let clocks = total >> shift;
         if clocks <= u32::from(self.count) {
-            self.accum = total - clocks * period;
+            self.accum = total & (period - 1);
             self.count -= clocks as u8;
             self.control_b &= !0x03;
             self.one_shot_done = false;
@@ -267,8 +268,8 @@ impl AudioChannel {
         {
             return u32::MAX;
         }
-        let period = PRESCALER_TICKS[usize::from(self.clock_source())];
-        ((u32::from(self.count) + 1) * period).saturating_sub(self.accum).max(1)
+        let shift = u32::from(self.clock_source()) + PRESCALER_SHIFT_BASE;
+        ((u32::from(self.count) + 1) << shift).saturating_sub(self.accum).max(1)
     }
 
     #[inline]
@@ -276,16 +277,17 @@ impl AudioChannel {
         if !self.enabled() || self.is_linked() {
             return 0;
         }
-        let period = PRESCALER_TICKS[usize::from(self.clock_source())];
+        let shift = u32::from(self.clock_source()) + PRESCALER_SHIFT_BASE;
+        let period = 1u32 << shift;
         let total = self.accum + ticks;
         if total < period {
             self.accum = total;
             return 0;
         }
         // Fast O(1) path when all prescaler pulses stay above zero (no borrow-out).
-        let clocks = total / period;
+        let clocks = total >> shift;
         if clocks <= u32::from(self.count) {
-            self.accum = total - clocks * period;
+            self.accum = total & (period - 1);
             self.count -= clocks as u8;
             self.control_b &= !0x03;
             return 0;
@@ -386,6 +388,9 @@ pub struct Mikey {
     audio_sum_l: i64,
     audio_sum_r: i64,
     audio_ticks: u32,
+    /// Derived flag: true if `(audio_cur_l, audio_cur_r)` changed while `audio_ticks > 0`
+    /// in the current 48 kHz sample window (not serialized; conservative `true` on load if mid-window).
+    audio_mix_varied: bool,
     /// Fixed-point (8 fractional bits) first-order DC-blocking high-pass filter state (~15 Hz).
     dc_l: i32,
     dc_r: i32,
@@ -443,6 +448,7 @@ impl Mikey {
             audio_sum_l: 0,
             audio_sum_r: 0,
             audio_ticks: 0,
+            audio_mix_varied: false,
             dc_l: 0,
             dc_r: 0,
             audio_samples: Vec::with_capacity(2048),
@@ -493,6 +499,7 @@ impl Mikey {
         self.audio_sum_l = 0;
         self.audio_sum_r = 0;
         self.audio_ticks = 0;
+        self.audio_mix_varied = false;
         self.dc_l = 0;
         self.dc_r = 0;
         self.audio_samples.clear();
@@ -593,7 +600,7 @@ impl Mikey {
                         limit = limit.min(t0_first);
                     } else {
                         let line_ticks = (u32::from(t0.backup) + 1)
-                            * PRESCALER_TICKS[usize::from(t0.clock_source())];
+                            << (u32::from(t0.clock_source()) + PRESCALER_SHIFT_BASE);
                         let t2_ticks =
                             t0_first.saturating_add(u32::from(t2.count).saturating_mul(line_ticks));
                         limit = limit.min(t2_ticks);
@@ -1054,6 +1061,9 @@ impl Mikey {
 
         // 2. Box-filter average and DC-block stereo audio at 48 kHz.
         if audio_changed && ticks > final_slice {
+            if old_l != self.audio_cur_l || old_r != self.audio_cur_r {
+                self.audio_mix_varied = true;
+            }
             let pre = i64::from(ticks - final_slice);
             let post = i64::from(final_slice);
             self.audio_sum_l += i64::from(old_l) * pre + i64::from(self.audio_cur_l) * post;
@@ -1068,15 +1078,23 @@ impl Mikey {
         self.audio_phase += u64::from(ticks) * AUDIO_RATE_HZ;
         while self.audio_phase >= MASTER_CLOCK_HZ {
             self.audio_phase -= MASTER_CLOCK_HZ;
-            let (avg_l, avg_r) = if self.audio_ticks > 0 {
+            let (avg_l, avg_r) = if self.audio_mix_varied && self.audio_ticks > 0 {
                 let d = i64::from(self.audio_ticks);
                 ((self.audio_sum_l / d) as i32, (self.audio_sum_r / d) as i32)
             } else {
+                debug_assert!(
+                    self.audio_ticks == 0
+                        || (self.audio_sum_l
+                            == i64::from(self.audio_cur_l) * i64::from(self.audio_ticks)
+                            && self.audio_sum_r
+                                == i64::from(self.audio_cur_r) * i64::from(self.audio_ticks))
+                );
                 (i32::from(self.audio_cur_l), i32::from(self.audio_cur_r))
             };
             self.audio_sum_l = 0;
             self.audio_sum_r = 0;
             self.audio_ticks = 0;
+            self.audio_mix_varied = false;
 
             // Deterministic integer 1st-order DC-blocking high-pass (~15 Hz cutoff at 48 kHz),
             // modeling the analog coupling capacitor on the Lynx speaker/headphone output.
@@ -1170,6 +1188,9 @@ impl Mikey {
     #[inline]
     fn update_audio_mix(&mut self) {
         let (l, r) = self.mix_stereo();
+        if self.audio_ticks > 0 && (l != self.audio_cur_l || r != self.audio_cur_r) {
+            self.audio_mix_varied = true;
+        }
         self.audio_cur_l = l;
         self.audio_cur_r = r;
     }
@@ -1246,6 +1267,7 @@ impl Stateful for Mikey {
                 self.rebuild_palette();
                 self.update_audio_mix();
                 self.rebuild_active_masks();
+                self.audio_mix_varied = self.audio_ticks > 0;
             }
         });
     }
