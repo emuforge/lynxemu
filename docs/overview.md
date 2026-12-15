@@ -25,9 +25,11 @@ used.
 - **Automatic handheld orientation and controls:** Portrait, landscape, and 180-degree screen
   rotation with automatic D-pad rotation (`Auto-Rotate D-Pad`) and live manual override
   ([Using lynxemu](using.md)).
-- **Event-driven speed with bit-exact output:** Lazy Mikey catch-up, wait-loop skipping, and
-  specialized Suzy sprite loops cut headless frame time by 2.6x to 4.5x with bit-identical RAM,
-  video, and audio ([Performance](performance.md)).
+- **Event-driven speed with bit-exact output:** Lazy Mikey catch-up, power-of-two timer shifts,
+  constant-mix audio downsampling, `CPUSLEEP` coalescing, wait-loop skipping, and clipped
+  byte-pair / 1:1 Suzy sprite fast paths cut headless frame time by 2.6x to 4.5x in Pass 1 and an
+  additional 1.18x geometric mean (up to 2.47x on sprite-fill workloads) in Pass 2 with
+  bit-identical RAM, video, and audio ([Performance](performance.md)).
 - **Default-built extras and standard emuforge modes:** Optional Atari Lynx LCD color correction,
   2/3/4-frame LCD ghosting (`forge-extra-lcd`), Stereo/Mono audio and low-pass filter, optional
   `60 Hz` / `75 Hz` refresh override, plus standalone, dual-export libretro / `forge-c`,
