@@ -44,7 +44,7 @@ Published files (with `<prefix>` = `lynxemu-<commit>` on `main` or `lynxemu` on 
 Every published artifact carries a GitHub build provenance attestation:
 
 ```sh
-gh attestation verify <file> --repo emuforge/lynxemu
+gh attestation verify <file> --repo emuforge/lynxemu --signer-repo emuforge/forge
 ```
 
 `lynxemu --version` prints the version and commit/tag label the binary was built from.
