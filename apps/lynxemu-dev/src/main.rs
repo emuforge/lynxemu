@@ -58,8 +58,13 @@ fn non_black_pixels(rgba: &[u8]) -> usize {
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
+    let usage = "usage: lynxemu-dev <run|verify|core|reload|shot|wav|diag|trace|dump|audio-scan|inspect> <rom> [frames] [out]";
+    if matches!(args.first().map(String::as_str), Some("-h" | "--help" | "help")) {
+        println!("{usage}");
+        return ExitCode::SUCCESS;
+    }
     if args.len() < 2 {
-        eprintln!("usage: lynxemu-dev <run|verify|core|reload|shot> <rom> [frames] [out.ppm]");
+        eprintln!("{usage}");
         return ExitCode::from(2);
     }
 

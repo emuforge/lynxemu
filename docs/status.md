@@ -32,10 +32,10 @@ on lynxemu is in the
   **Refresh Rate Override**), plus ten savestate slots, rewind, fast-forward, `--control`, and
   `--core`.
 - **Libretro and `forge-c` (`apps/lynxemu-libretro`):** Dual-export `cdylib` exposing both
-  `retro_*` (`forge-libretro`) and `emuforge_*` (`forge-c` v0.2) over `lynxemu::CORE`, with
+  `retro_*` (`forge-libretro`) and `emuforge_*` (`forge-c`) over `lynxemu::CORE`, with
   embedded Atari Lynx controller SVG/layout, icon, and header-stripped payload SHA-1 identification.
 - **WebAssembly (`apps/lynxemu-wasm`):** Zero-import `wasm32-unknown-unknown` core via
-  `forge-wasm` over `lynxemu::CORE`.
+  `forge-wasm` over `lynxemu::CORE`, published automatically to `wasmemu.emuforge.org`.
 - **Compatibility lab (`apps/lynxemu-lab`):** `forge-sweep` harness (`list`, `steady`, `sweep`,
   `vouch`, `pack`, `play`).
 - **Developer CLI (`apps/lynxemu-dev`):** Headless `run`, `core`, `verify`, `reload`, `shot`,

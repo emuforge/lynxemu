@@ -8,6 +8,18 @@ These pages are built from the `docs/` folder of [the repository](https://github
 at `main`. Per-game test results live in the
 [compatibility database](https://emuforge.org/emulators/lynxemu/compatibility/), never in these pages.
 
+## Ecosystem
+
+lynxemu runs standalone and across the broader [emuforge](https://emuforge.org) ecosystem:
+
+- **[emuforge frontend](https://emuforge.org/frontend/):** one multi-system app for Linux, macOS,
+  Windows, Android, and iOS that downloads SHA-256-verified `forge-c` cores on demand and shares
+  EEPROM saves and savestates with standalone builds.
+- **[emuserver](https://emuforge.org/server/):** self-hosted server for your own game library with
+  in-browser play, server streaming, cross-device save sync, and pairing with the emuforge app.
+- **[wasmemu](https://emuforge.org/web/):** embeddable WebAssembly player (`<emuforge-player>`,
+  `wasmemu-pack`) serving lynxemu's `stable` and `nightly` browser cores at `wasmemu.emuforge.org`.
+
 ## Using and building
 
 - **[Using lynxemu](using.md)**: running cartridges and BLL homebrew, controls, rotation and LCD
